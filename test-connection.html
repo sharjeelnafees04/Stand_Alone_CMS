@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CMS Connection Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border-left: 4px solid #2196F3;
+            background: #f9f9f9;
+        }
+        .test-result {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        pre {
+            background: #272822;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+        .status-ok {
+            background: #4CAF50;
+            color: white;
+        }
+        .status-fail {
+            background: #f44336;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h1>🔍 CMS Frontend-Backend Connection Test</h1>
+        
+        <div class="test-section">
+            <h2>Configuration</h2>
+            <div class="test-result info">
+                <strong>Backend URL:</strong> http://localhost:3000<br>
+                <strong>Dashboard URL:</strong> http://localhost:3001<br>
+                <strong>Test Website:</strong> http://localhost:8080
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h2>Test Controls</h2>
+            <button onclick="runAllTests()">🚀 Run All Tests</button>
+            <button onclick="clearResults()">🗑️ Clear Results</button>
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        const BACKEND_URL = 'http://localhost:3000';
+        const API_KEY = localStorage.getItem('cms_api_key') || '8f2a7c3a721a992763b3b624728a20f326af0f1aed889d5ad3b3ff9696f1d0b8';
+        
+        function addResult(title, status, message, data = null) {
+            const resultsDiv = document.getElementById('results');
+            const resultDiv = document.createElement('div');
+            resultDiv.className = 'test-section';
+            
+            const statusClass = status === 'success' ? 'status-ok' : 'status-fail';
+            const resultClass = status === 'success' ? 'success' : 'error';
+            
+            let html = `
+                <h3>${title} <span class="status-badge ${statusClass}">${status.toUpperCase()}</span></h3>
+                <div class="test-result ${resultClass}">
+                    ${message}
+                </div>
+            `;
+            
+            if (data) {
+                html += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+            }
+            
+            resultDiv.innerHTML = html;
+            resultsDiv.appendChild(resultDiv);
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+        }
+
+        async function test1_HealthCheck() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/health`);
+                const data = await response.json();
+                
+                if (response.ok && data.status === 'ok') {
+                    addResult('Test 1: Backend Health Check', 'success', 
+                        '✅ Backend server is running and responding', data);
+                    return true;
+                } else {
+                    addResult('Test 1: Backend Health Check', 'error', 
+                        '❌ Backend returned unexpected response', data);
+                    return false;
+                }
+            } catch (error) {
+                addResult('Test 1: Backend Health Check', 'error', 
+                    `❌ Cannot connect to backend: ${error.message}`);
+                return false;
+            }
+        }
+
+        async function test2_RegisterWebsite() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/v1/websites`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: 'http://localhost:8080' })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.api_key) {
+                    localStorage.setItem('cms_api_key', data.api_key);
+                    localStorage.setItem('cms_website_id', data.website_id);
+                    
+                    addResult('Test 2: Register Website', 'success', 
+                        '✅ Website registered successfully. API key stored in localStorage.', data);
+                    return data.api_key;
+                } else {
+                    addResult('Test 2: Register Website', 'error', 
+                        '❌ Failed to register website', data);
+                    return null;
+                }
+            } catch (error) {
+                addResult('Test 2: Register Website', 'error', 
+                    `❌ Error: ${error.message}`);
+                return null;
+            }
+        }
+
+        async function test3_GetWebsites() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/v1/websites`);
+                const data = await response.json();
+                
+                if (response.ok && data.websites) {
+                    addResult('Test 3: Get Websites List', 'success', 
+                        `✅ Retrieved ${data.websites.length} websites`, data);
+                    return true;
+                } else {
+                    addResult('Test 3: Get Websites List', 'error', 
+                        '❌ Failed to get websites', data);
+                    return false;
+                }
+            } catch (error) {
+                addResult('Test 3: Get Websites List', 'error', 
+                    `❌ Error: ${error.message}`);
+                return false;
+            }
+        }
+
+        async function test4_GetPages() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/v1/pages`, {
+                    headers: { 'X-API-Key': API_KEY }
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.pages) {
+                    addResult('Test 4: Get Pages (with API Key)', 'success', 
+                        `✅ Retrieved ${data.pages.length} pages. API Key authentication working!`, data);
+                    return true;
+                } else if (response.status === 401) {
+                    addResult('Test 4: Get Pages (with API Key)', 'error', 
+                        '❌ API Key authentication failed (401 Unauthorized)', data);
+                    return false;
+                } else {
+                    addResult('Test 4: Get Pages (with API Key)', 'error', 
+                        '❌ Failed to get pages', data);
+                    return false;
+                }
+            } catch (error) {
+                addResult('Test 4: Get Pages (with API Key)', 'error', 
+                    `❌ Error: ${error.message}`);
+                return false;
+            }
+        }
+
+        async function test5_GetContent() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/v1/content?page_url=http://localhost:8080/`, {
+                    headers: { 'X-API-Key': API_KEY }
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.elements) {
+                    addResult('Test 5: Get Page Content', 'success', 
+                        `✅ Retrieved ${data.total_elements} elements. Modified HTML: ${data.modified_html ? 'YES' : 'NO'}`, 
+                        { 
+                            page_url: data.page_url,
+                            total_elements: data.total_elements,
+                            has_modified_html: !!data.modified_html,
+                            sample_elements: data.elements.slice(0, 3)
+                        });
+                    return true;
+                } else if (response.status === 404) {
+                    addResult('Test 5: Get Page Content', 'error', 
+                        '❌ Page not found. Website needs to be crawled first.', data);
+                    return false;
+                } else {
+                    addResult('Test 5: Get Page Content', 'error', 
+                        '❌ Failed to get content', data);
+                    return false;
+                }
+            } catch (error) {
+                addResult('Test 5: Get Page Content', 'error', 
+                    `❌ Error: ${error.message}`);
+                return false;
+            }
+        }
+
+        async function test6_GetStats() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/v1/stats`, {
+                    headers: { 'X-API-Key': API_KEY }
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    addResult('Test 6: Get Website Statistics', 'success', 
+                        `✅ Stats retrieved successfully`, data);
+                    return true;
+                } else {
+                    addResult('Test 6: Get Website Statistics', 'error', 
+                        '❌ Failed to get stats', data);
+                    return false;
+                }
+            } catch (error) {
+                addResult('Test 6: Get Website Statistics', 'error', 
+                    `❌ Error: ${error.message}`);
+                return false;
+            }
+        }
+
+        async function test7_CORS() {
+            try {
+                // Test cross-origin request - if it succeeds, CORS is working
+                const response = await fetch(`${BACKEND_URL}/health`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    // If we got data without error, CORS is working
+                    addResult('Test 7: CORS Configuration', 'success', 
+                        '✅ CORS is working! Cross-origin requests are successful.', 
+                        { 
+                            status: response.status,
+                            cors_enabled: data.cors || 'yes',
+                            note: 'Headers may not be visible due to browser security, but request succeeded'
+                        });
+                    return true;
+                } else {
+                    addResult('Test 7: CORS Configuration', 'error', 
+                        '❌ Request failed', { status: response.status });
+                    return false;
+                }
+            } catch (error) {
+                // If we get CORS error, it will be caught here
+                if (error.message.includes('CORS') || error.message.includes('fetch')) {
+                    addResult('Test 7: CORS Configuration', 'error', 
+                        `❌ CORS Error: ${error.message}`);
+                } else {
+                    addResult('Test 7: CORS Configuration', 'error', 
+                        `❌ Error: ${error.message}`);
+                }
+                return false;
+            }
+        }
+
+        async function runAllTests() {
+            clearResults();
+            
+            addResult('Starting Tests...', 'success', 
+                `Using API Key: ${API_KEY.substring(0, 20)}...`);
+            
+            const results = {
+                test1: await test1_HealthCheck(),
+                test2: await test2_RegisterWebsite(),
+                test3: await test3_GetWebsites(),
+                test4: await test4_GetPages(),
+                test5: await test5_GetContent(),
+                test6: await test6_GetStats(),
+                test7: await test7_CORS()
+            };
+            
+            const passed = Object.values(results).filter(r => r).length;
+            const total = Object.values(results).length;
+            
+            const finalStatus = passed === total ? 'success' : 'error';
+            const finalMessage = passed === total 
+                ? `🎉 All tests passed! Frontend-Backend connection is working perfectly.`
+                : `⚠️ ${passed}/${total} tests passed. Some issues need attention.`;
+            
+            addResult('Test Summary', finalStatus, finalMessage, {
+                passed: passed,
+                failed: total - passed,
+                total: total,
+                success_rate: `${Math.round((passed/total) * 100)}%`
+            });
+        }
+
+        // Auto-run tests on page load
+        window.addEventListener('load', () => {
+            setTimeout(runAllTests, 500);
+        });
+    </script>
+</body>
+</html>
